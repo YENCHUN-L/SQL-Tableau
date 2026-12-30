@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_nyc_flights_sql",
+  "source_file": "Analysis on NYC flights/SQL in SAS environment.sas",
+  "source_blob_sha": "15c920da13b481344b0e5d36464fb2fe55eafa4d",
+  "source_commit": "d8781b6eec9184cd6bbb879c4063574251ebaca6",
+  "notes": "All PROC SQL steps from the script run unchanged. The five PROC IMPORT steps are replaced by small inline DATA steps with the same columns (8 flights, 3 airlines, 4 airports, 6 planes, 8 weather rows), and the libname points at the current directory."
+}

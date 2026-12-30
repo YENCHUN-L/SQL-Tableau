@@ -1,0 +1,329 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          libname DataSet '.';
+NOTE: Libref DATASET was successfully assigned as follows:
+      Engine:        PARQUET
+      Physical Name: /tmp/work/r_5ecb4e3dd7f64a508ae0861b3da40fa5
+4          /* The five PROC IMPORT steps are replaced by small inline tables with the same columns */
+5          data DataSet.Airlines;
+6            length carrier $2 name $30;
+7            input carrier $ name $30.;
+8            datalines;
+12         ;
+13         run;
+
+NOTE: The data set DATASET.AIRLINES has 3 observations and 2 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+14         data DataSet.Airports;
+15           length faa $3 name $30;
+16           input faa $ lat lon name $30.;
+17           datalines;
+22         ;
+23         run;
+
+NOTE: The data set DATASET.AIRPORTS has 4 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+24         data DataSet.Flights;
+25           length FlightKeyid 8 carrier $2 origin $3 dest $3 tailnum $6;
+26           input FlightKeyid carrier $ origin $ dest $ tailnum $ dep_delay arr_delay distance time_hour;
+27           datalines;
+36         ;
+37         run;
+
+NOTE: The data set DATASET.FLIGHTS has 8 observations and 9 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+38         data DataSet.Planes;
+39           length tailnum $6 manufacturer $20 model $12;
+40           input tailnum $ year manufacturer $ model $ seats;
+41           datalines;
+48         ;
+49         run;
+
+NOTE: The data set DATASET.PLANES has 6 observations and 5 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+50         data DataSet.weather;
+51           length origin $3;
+52           input origin $ time_hour temp wind_speed;
+53           datalines;
+62         ;
+63         run;
+
+NOTE: The data set DATASET.WEATHER has 8 observations and 4 variables.
+NOTE: DATA statement used (Total process time):
+      real time           0.00 seconds
+      cpu time            0.00 seconds
+      
+
+64
+65         /*Initialize Data Sets to facilitate visualization of Airports Data*/
+66         /*Include the Airlines data in Flights*/
+67         PROC SQL;
+68         CREATE TABLE Dataset.NewFlights AS
+69         SELECT a.*,b.name
+70         FROM Dataset.Flights a,Dataset.Airlines b
+71         WHERE a.carrier = b.carrier;
+NOTE: Table DATASET.NEWFLIGHTS created, with 8 rows and 10 columns.
+72         QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.03 seconds
+      cpu time            0.03 seconds
+      
+
+73
+74
+75
+76         /*Dest*/
+77         PROC SQL;
+78         CREATE TABLE Dest AS
+79         SELECT A.arr_delay as delay, A.FlightKeyid, A.dest as airport
+80         FROM Dataset.NewFlights A;
+NOTE: Table WORK.DEST created, with 8 rows and 3 columns.
+81         QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+82         proc sql;
+83         create table dest as
+84         select *, case when length(A.airport) > 0 then 'Dest'
+85         			end as origin_dest
+86         from work.dest A;
+WARNING: This CREATE TABLE statement recursively references the target table. A consequence of this is a possible data integrity problem.
+NOTE: Table WORK.DEST created, with 8 rows and 4 columns.
+87         quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+88         /*Orign*/
+89         PROC SQL;
+90         CREATE TABLE  Origin as
+91         SELECT A.dep_delay as delay, A.FlightKeyid, A.origin as airport
+92         FROM Dataset.NewFlights A;
+NOTE: Table WORK.ORIGIN created, with 8 rows and 3 columns.
+93         quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+94         proc sql;
+95         create table origin as
+96         select *, case when length(A.airport) > 0 then 'origin'
+97         			end as origin_dest
+98         from work.origin A;
+WARNING: This CREATE TABLE statement recursively references the target table. A consequence of this is a possible data integrity problem.
+NOTE: Table WORK.ORIGIN created, with 8 rows and 4 columns.
+99         quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+100        /*union*/
+101        proc sql;
+102        create table union as
+103        select *
+104        from work.Origin
+105        union all
+106        select *
+107        from work.Dest;
+NOTE: Table WORK.UNION created, with 16 rows and 4 columns.
+108        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+109        /*add airport info to union*/
+110        proc sql;
+111        create table unionlocinfo as
+112        select *
+113        from work.union A
+114        left join Dataset.Airports B
+115        on A.Airport = B.faa;
+NOTE: Table WORK.UNIONLOCINFO created, with 16 rows and 8 columns.
+116        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+117        /*extract from unionlocinfo as df1*/
+118        proc sql;
+119        create table dataset.df1 as
+120        select DISTINCT A.airport, mean(A.delay) as avg_delay, A.lat, A.lon, A.Origin_dest
+121        from work.unionlocinfo A
+122        group by A.Airport;
+NOTE: The query requires remerging summary statistics back with the original data.
+NOTE: Table DATASET.DF1 created, with 4 rows and 5 columns.
+123        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+124
+125
+126        /*basetable for df2 left join airports to flights*/
+127        proc sql;
+128        create table flights_d_airports as
+129        select *
+130        from dataset.flights A
+131        left join dataset.airports B
+132        on A.dest = B.faa;
+NOTE: Table WORK.FLIGHTS_D_AIRPORTS created, with 8 rows and 13 columns.
+133        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+134        /*CountFlight_AvgArrDelay_AvgdepDelay_DestAirport_OriginAirport_Distance as df2*/
+135        proc sql;
+136        create table dataset.df2 as
+137        select A.Dest, A.origin,A.Distance, A.arr_delay,
+138        A.dep_delay, A.flightkeyid as flight_id
+139        from work.flights_d_airports A
+140        group by A.Dest, A.Origin;
+NOTE: Table DATASET.DF2 created, with 8 rows and 6 columns.
+141        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+142
+143
+144
+145
+146        /*Add in Airline data in flights */
+147        PROC SQL;
+148        CREATE TABLE Dataset.Newplanes AS
+149        SELECT *
+150        FROM Dataset.NewFlights a LEFT OUTER JOIN Dataset.Airlines b
+151        ON a.carrier = b.carrier;
+WARNING: Variable carrier already exists on file DATASET.NEWPLANES.
+WARNING: Variable name already exists on file DATASET.NEWPLANES.
+NOTE: Table DATASET.NEWPLANES created, with 8 rows and 10 columns.
+152        QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+153        /* Add in another column for status in the flights data with rehard to planes info*/
+154        PROC SQL;
+155        CREATE TABLE Dataset.Newplanes AS
+156        SELECT *,
+157             CASE        WHEN dep_delay is null THEN "Cancelled"
+158                         WHEN dep_delay < 0 THEN "EarlyDep"
+159                         WHEN dep_delay > 0 THEN "DelayedDep"
+160        	             WHEN dep_delay = 0 THEN "OntimeDep"
+161        				  END as DepStatus ,
+162
+163             CASE        WHEN arr_delay is null THEN "Cancelled"
+164                         WHEN arr_delay < 0 THEN "EarlyArriv"
+165                         WHEN arr_delay > 0 THEN "DelayedArriv"
+166        	             WHEN arr_delay = 0 THEN "OntimeArriv"
+167        				 END as ArrvStatus
+168        FROM Dataset.Newplanes;
+WARNING: This CREATE TABLE statement recursively references the target table. A consequence of this is a possible data integrity problem.
+NOTE: Table DATASET.NEWPLANES created, with 8 rows and 12 columns.
+169        QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+170        /* Prepare table to evaluate effect of Plane descriptors on delay */
+171        PROC SQL;
+172        CREATE TABLE Dataset.planesrelevant as
+173        SELECT tailnum, year, manufacturer, model, seats
+174        from Dataset.Planes
+175        group by 1;
+NOTE: Table DATASET.PLANESRELEVANT created, with 6 rows and 5 columns.
+176        quit;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+177        /*Join of new planesrelevant table with flights avg arrival and departure delays for both Cancelled flights and Actual flights*/
+178        PROC SQL ;
+179        CREATE TABLE dataset.planesandflights AS
+180        SELECT a.*,b.name,b.AverageDept_Delay,b.AverageArr_Delay
+181        from Dataset.planesrelevant a INNER JOIN
+182        (
+183        SELECT distinct origin,tailnum,name,time_hour,round(avg(dep_delay),1) as AverageDept_Delay,round(avg(arr_delay),1) AS AverageArr_Delay
+184        FROM  Dataset.Newplanes
+185        GROUP BY time_hour) as b
+186        ON a.tailnum = b.tailnum
+187        group by a.tailnum;
+NOTE: The query requires remerging summary statistics back with the original data.
+NOTE: Table DATASET.PLANESANDFLIGHTS created, with 8 rows and 8 columns.
+188        QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+189        /* Weather */
+190        PROC SQL;
+191        CREATE TABLE Dataset.FlightsWeather AS
+192        SELECT *
+193        FROM Dataset.NewFlights a LEFT OUTER JOIN Dataset.Weather b
+194        ON a.origin = b.origin
+195        and a.time_hour = b.time_hour;
+WARNING: Variable origin already exists on file DATASET.FLIGHTSWEATHER.
+WARNING: Variable time_hour already exists on file DATASET.FLIGHTSWEATHER.
+NOTE: Table DATASET.FLIGHTSWEATHER created, with 8 rows and 12 columns.
+196        QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.02 seconds
+      cpu time            0.02 seconds
+      
+
+197        /* Add in another column for/*/
+198        PROC SQL;
+199        CREATE TABLE Dataset.NewWeather AS
+200        SELECT *,
+201          CASE        WHEN dep_delay is null THEN "Cancelled"
+202                         WHEN dep_delay < 0 THEN "EarlyDep"
+203                         WHEN dep_delay > 0 THEN "DelayedDep"
+204        	             WHEN dep_delay = 0 THEN "OntimeDep"
+205        				  END as DepStatus ,
+206
+207             CASE        WHEN arr_delay is null THEN "Cancelled"
+208                         WHEN arr_delay < 0 THEN "EarlyArriv"
+209                         WHEN arr_delay > 0 THEN "DelayedArriv"
+210        	             WHEN arr_delay = 0 THEN "OntimeArriv"
+211        				 END as ArrvStatus
+212        FROM Dataset.FlightsWeather;
+NOTE: Table DATASET.NEWWEATHER created, with 8 rows and 14 columns.
+213        QUIT;
+NOTE: PROCEDURE SQL used (Total process time):
+      real time           0.01 seconds
+      cpu time            0.01 seconds
+      
+
+214

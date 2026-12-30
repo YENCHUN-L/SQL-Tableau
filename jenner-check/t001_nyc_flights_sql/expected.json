@@ -1,0 +1,20 @@
+{
+  "_captured_at": "2026-12-30T05:52:28.331483Z",
+  "_captured_run_id": "r_5ecb4e3dd7f64a508ae0861b3da40fa5",
+  "status": "ok",
+  "exit_code": 1,
+  "log_contains": [
+    "NOTE: Table DATASET.NEWFLIGHTS created, with 8 rows and 10 columns.",
+    "NOTE: Table WORK.UNION created, with 16 rows and 4 columns.",
+    "NOTE: Table DATASET.DF1 created, with 4 rows and 5 columns.",
+    "NOTE: Table DATASET.PLANESANDFLIGHTS created, with 8 rows and 8 columns.",
+    "NOTE: Table DATASET.NEWWEATHER created, with 8 rows and 14 columns."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": []
+  }
+}
